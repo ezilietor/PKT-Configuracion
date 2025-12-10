@@ -1,0 +1,505 @@
+Cisco Configuración
+! ============================================
+! CONFIGURACIÓN BÁSICA DE SWITCH/ROUTER
+! ============================================
+enable
+configure terminal
+hostname SW1
+no ip domain-lookup
+enable secret cisco123
+line console 0
+password console123
+login
+exit
+line vty 0 15
+password vty123
+login
+exit
+banner motd #Acceso Autorizado Solamente#
+service password-encryption
+exit
+copy running-config startup-config
+
+! ============================================
+! VLAN - CONFIGURACIÓN EN SWITCH
+! ============================================
+configure terminal
+vlan 10
+name VENTAS
+exit
+vlan 20
+name FINANZAS
+exit
+vlan 30
+name IT
+exit
+vlan 99
+name MANAGEMENT
+exit
+
+! Asignar puertos a VLANs
+interface fastEthernet 0/1
+switchport mode access
+switchport access vlan 10
+exit
+
+interface fastEthernet 0/2
+switchport mode access
+switchport access vlan 20
+exit
+
+interface range fastEthernet 0/3-5
+switchport mode access
+switchport access vlan 30
+exit
+
+! ============================================
+! VTP - VLAN TRUNKING PROTOCOL
+! ============================================
+! Servidor VTP
+configure terminal
+vtp mode server
+vtp domain EMPRESA
+vtp password vtp123
+vtp version 2
+exit
+
+! Cliente VTP
+configure terminal
+vtp mode client
+vtp domain EMPRESA
+vtp password vtp123
+exit
+
+! Transparente VTP
+configure terminal
+vtp mode transparent
+vtp domain EMPRESA
+exit
+
+! Verificar VTP
+show vtp status
+show vtp password
+
+! ============================================
+! TRUNK - ENLACES TRONCALES
+! ============================================
+configure terminal
+interface fastEthernet 0/24
+switchport mode trunk
+switchport trunk allowed vlan 10,20,30,99
+switchport trunk native vlan 99
+exit
+
+interface gigabitEthernet 0/1
+switchport mode trunk
+switchport trunk allowed vlan all
+exit
+
+! ============================================
+! ETHERCHANNEL - LACP
+! ============================================
+configure terminal
+interface range fastEthernet 0/23-24
+shutdown
+channel-group 1 mode active
+no shutdown
+exit
+
+interface port-channel 1
+switchport mode trunk
+switchport trunk allowed vlan all
+exit
+
+! Verificar EtherChannel
+show etherchannel summary
+show etherchannel port-channel
+
+! ============================================
+! ETHERCHANNEL - PAGP
+! ============================================
+configure terminal
+interface range fastEthernet 0/21-22
+shutdown
+channel-group 2 mode desirable
+no shutdown
+exit
+
+interface port-channel 2
+switchport mode trunk
+exit
+
+! ============================================
+! STP - SPANNING TREE PROTOCOL
+! ============================================
+! Configurar Root Bridge
+configure terminal
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,30 root primary
+exit
+
+! Configurar Secondary Root
+configure terminal
+spanning-tree vlan 10,20,30 root secondary
+exit
+
+! Configurar prioridad manualmente
+configure terminal
+spanning-tree vlan 10 priority 4096
+exit
+
+! PortFast y BPDU Guard
+configure terminal
+interface fastEthernet 0/1
+spanning-tree portfast
+spanning-tree bpduguard enable
+exit
+
+! Aplicar a todos los puertos de acceso
+configure terminal
+spanning-tree portfast default
+spanning-tree portfast bpduguard default
+exit
+
+! Verificar STP
+show spanning-tree
+show spanning-tree summary
+show spanning-tree vlan 10
+
+! ============================================
+! ROUTER ON A STICK - ENRUTAMIENTO INTER-VLAN
+! ============================================
+! En el Router
+configure terminal
+interface gigabitEthernet 0/0
+no shutdown
+exit
+
+interface gigabitEthernet 0/0.10
+encapsulation dot1Q 10
+ip address 192.168.10.1 255.255.255.0
+exit
+
+interface gigabitEthernet 0/0.20
+encapsulation dot1Q 20
+ip address 192.168.20.1 255.255.255.0
+exit
+
+interface gigabitEthernet 0/0.30
+encapsulation dot1Q 30
+ip address 192.168.30.1 255.255.255.0
+exit
+
+interface gigabitEthernet 0/0.99
+encapsulation dot1Q 99 native
+ip address 192.168.99.1 255.255.255.0
+exit
+
+! ============================================
+! INTER-VLAN ROUTING CON SWITCH CAPA 3
+! ============================================
+configure terminal
+ip routing
+interface vlan 10
+ip address 192.168.10.1 255.255.255.0
+no shutdown
+exit
+
+interface vlan 20
+ip address 192.168.20.1 255.255.255.0
+no shutdown
+exit
+
+interface vlan 30
+ip address 192.168.30.1 255.255.255.0
+no shutdown
+exit
+
+! Configurar puerto como Layer 3
+interface gigabitEthernet 0/1
+no switchport
+ip address 10.0.0.1 255.255.255.252
+no shutdown
+exit
+
+! ============================================
+! DHCP SERVER - EN ROUTER
+! ============================================
+configure terminal
+ip dhcp excluded-address 192.168.10.1 192.168.10.10
+ip dhcp excluded-address 192.168.20.1 192.168.20.10
+
+ip dhcp pool VLAN10
+network 192.168.10.0 255.255.255.0
+default-router 192.168.10.1
+dns-server 8.8.8.8 8.8.4.4
+domain-name empresa.local
+exit
+
+ip dhcp pool VLAN20
+network 192.168.20.0 255.255.255.0
+default-router 192.168.20.1
+dns-server 8.8.8.8
+exit
+
+! Verificar DHCP
+show ip dhcp binding
+show ip dhcp pool
+show ip dhcp conflict
+
+! ============================================
+! DHCP RELAY - HELPER ADDRESS
+! ============================================
+configure terminal
+interface vlan 10
+ip helper-address 192.168.1.1
+exit
+
+! ============================================
+! DHCP SNOOPING
+! ============================================
+configure terminal
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,30
+no ip dhcp snooping information option
+
+! Puerto confiable (hacia el servidor DHCP)
+interface fastEthernet 0/24
+ip dhcp snooping trust
+exit
+
+! Puerto no confiable (hacia usuarios)
+interface fastEthernet 0/1
+ip dhcp snooping limit rate 10
+exit
+
+! Verificar DHCP Snooping
+show ip dhcp snooping
+show ip dhcp snooping binding
+
+! ============================================
+! PORT SECURITY
+! ============================================
+configure terminal
+interface fastEthernet 0/1
+switchport mode access
+switchport port-security
+switchport port-security maximum 2
+switchport port-security mac-address sticky
+switchport port-security violation restrict
+exit
+
+! Otros modos de violación
+! violation shutdown (default - apaga el puerto)
+! violation restrict (descarta paquetes, cuenta violaciones)
+! violation protect (solo descarta paquetes)
+
+! Verificar Port Security
+show port-security
+show port-security interface fastEthernet 0/1
+show port-security address
+
+! Recuperar puerto en err-disabled
+configure terminal
+interface fastEthernet 0/1
+shutdown
+no shutdown
+exit
+
+! ============================================
+! SSH - SECURE SHELL
+! ============================================
+configure terminal
+hostname SW1
+ip domain-name empresa.local
+crypto key generate rsa
+! Elegir 1024 o 2048 bits
+
+username admin privilege 15 secret Admin123
+line vty 0 15
+transport input ssh
+login local
+exit
+
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+exit
+
+! Verificar SSH
+show ip ssh
+show ssh
+
+! ============================================
+! ENRUTAMIENTO ESTÁTICO
+! ============================================
+configure terminal
+ip route 192.168.20.0 255.255.255.0 10.0.0.2
+ip route 192.168.30.0 255.255.255.0 10.0.0.6
+ip route 0.0.0.0 0.0.0.0 200.1.1.2
+exit
+
+! Ruta estática flotante (respaldo)
+configure terminal
+ip route 0.0.0.0 0.0.0.0 200.1.1.6 10
+exit
+
+! Verificar rutas
+show ip route
+show ip route static
+
+! ============================================
+! RIPv2 - ROUTING INFORMATION PROTOCOL
+! ============================================
+configure terminal
+router rip
+version 2
+no auto-summary
+network 192.168.10.0
+network 192.168.20.0
+network 10.0.0.0
+passive-interface gigabitEthernet 0/0.10
+passive-interface gigabitEthernet 0/0.20
+exit
+
+! Verificar RIP
+show ip protocols
+show ip route rip
+show ip rip database
+debug ip rip
+
+! ============================================
+! EIGRP - ENHANCED INTERIOR GATEWAY ROUTING
+! ============================================
+configure terminal
+router eigrp 100
+no auto-summary
+network 192.168.10.0 0.0.0.255
+network 192.168.20.0 0.0.0.255
+network 10.0.0.0 0.0.0.3
+passive-interface gigabitEthernet 0/0.10
+passive-interface gigabitEthernet 0/0.20
+eigrp router-id 1.1.1.1
+exit
+
+! Autenticación EIGRP
+configure terminal
+key chain EIGRP-KEY
+key 1
+key-string cisco123
+exit
+exit
+
+interface gigabitEthernet 0/1
+ip authentication mode eigrp 100 md5
+ip authentication key-chain eigrp 100 EIGRP-KEY
+exit
+
+! Verificar EIGRP
+show ip protocols
+show ip eigrp neighbors
+show ip eigrp topology
+show ip route eigrp
+
+! ============================================
+! OSPF - OPEN SHORTEST PATH FIRST
+! ============================================
+configure terminal
+router ospf 1
+router-id 1.1.1.1
+network 192.168.10.0 0.0.0.255 area 0
+network 192.168.20.0 0.0.0.255 area 0
+network 10.0.0.0 0.0.0.3 area 0
+passive-interface gigabitEthernet 0/0.10
+passive-interface gigabitEthernet 0/0.20
+exit
+
+! Configurar costo de interfaz
+interface gigabitEthernet 0/1
+ip ospf cost 10
+exit
+
+! Autenticación OSPF
+configure terminal
+interface gigabitEthernet 0/1
+ip ospf authentication message-digest
+ip ospf message-digest-key 1 md5 cisco123
+exit
+
+! Verificar OSPF
+show ip protocols
+show ip ospf neighbor
+show ip ospf interface
+show ip ospf database
+show ip route ospf
+
+! ============================================
+! HSRP - HOT STANDBY ROUTER PROTOCOL
+! ============================================
+! Router 1 (Activo)
+configure terminal
+interface gigabitEthernet 0/0
+ip address 192.168.10.2 255.255.255.0
+standby 1 ip 192.168.10.1
+standby 1 priority 110
+standby 1 preempt
+exit
+
+! Router 2 (Standby)
+configure terminal
+interface gigabitEthernet 0/0
+ip address 192.168.10.3 255.255.255.0
+standby 1 ip 192.168.10.1
+standby 1 priority 100
+exit
+
+! HSRP con autenticación
+configure terminal
+interface gigabitEthernet 0/0
+standby 1 authentication md5 key-string cisco123
+exit
+
+! Verificar HSRP
+show standby
+show standby brief
+
+! ============================================
+! COMANDOS DE VERIFICACIÓN GENERAL
+! ============================================
+show running-config
+show startup-config
+show ip interface brief
+show interfaces status
+show mac address-table
+show vlan brief
+show interfaces trunk
+show cdp neighbors
+show cdp neighbors detail
+show version
+show processes cpu
+show memory
+
+! ============================================
+! GUARDAR CONFIGURACIÓN
+! ============================================
+copy running-config startup-config
+! o simplemente
+write memory
+! o
+wr
+
+! ============================================
+! BORRAR CONFIGURACIÓN
+! ============================================
+write erase
+delete vlan.dat
+reload
+
+! ============================================
+! NOTAS IMPORTANTES
+! ============================================
+! - Ajusta las direcciones IP según tu topología
+! - Los números de interfaz pueden variar (Fa0/1, Gi0/1, etc.)
+! - Algunos comandos pueden variar según el modelo en Packet Tracer
+! - Siempre guarda la configuración con "copy run start"
+! - Verifica cada configuración con los comandos "show"
